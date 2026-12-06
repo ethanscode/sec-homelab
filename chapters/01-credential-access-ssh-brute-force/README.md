@@ -28,7 +28,7 @@ ip route
 
 First I checked where I'd landed. DHCP gave me 10.10.10.10/24, and my default gateway is 10.10.10.1.
 
-<img src="screenshots/02-kali-ip-a-route.png" alt="ip a and ip route on Kali" width="54%">
+<img src="screenshots/02-kali-ip-a-route.png" alt="ip a and ip route on Kali" width="59%">
 
 ### Step 3: Sweep my own subnet
 
@@ -38,7 +38,7 @@ sudo nmap -sn 10.10.10.0/24
 
 I ping-swept my own subnet to see who else lives here. Only the gateway and I answered, so nothing worth attacking is on this subnet.
 
-<img src="screenshots/03-nmap-sweep-users.png" alt="Ping sweep of the user subnet" width="34%">
+<img src="screenshots/03-nmap-sweep-users.png" alt="Ping sweep of the user subnet" width="37%">
 
 ### Step 4: Look for other networks
 
@@ -48,7 +48,7 @@ sudo nmap -sn 10.10.0-255.1
 
 Gateways usually sit on .1, so I probed the .1 address of every 10.10.x.0/24 network. 256 pings took seconds and turned up a second gateway at 10.10.20.1, which is much quieter than sweeping all 65,536 addresses.
 
-<img src="screenshots/04-nmap-gateway-sweep.png" alt="Gateway sweep across 10.10.x.1" width="36%">
+<img src="screenshots/04-nmap-gateway-sweep.png" alt="Gateway sweep across 10.10.x.1" width="40%">
 
 ### Step 5: Sweep the new subnet
 
@@ -58,7 +58,7 @@ sudo nmap -sn 10.10.20.0/24
 
 I swept the newly found 10.10.20.0/24 network and found one host, srv-web01 at 10.10.20.10.
 
-<img src="screenshots/05-nmap-sweep-servers.png" alt="Ping sweep of the server subnet" width="34%">
+<img src="screenshots/05-nmap-sweep-servers.png" alt="Ping sweep of the server subnet" width="37%">
 
 ### Step 6: Find out what the server runs
 
@@ -68,7 +68,7 @@ sudo nmap -sV 10.10.20.10
 
 I ran a service scan to see what I could attack. Port 22 was open, running OpenSSH 9.6p1 (Ubuntu 3ubuntu13.20), and nothing on R1 blocked me from reaching it.
 
-<img src="screenshots/06-nmap-service-scan.png" alt="Nmap service scan of srv-web01" width="49%">
+<img src="screenshots/06-nmap-service-scan.png" alt="Nmap service scan of srv-web01" width="54%">
 
 ### Step 7: Check what my scans left behind
 
