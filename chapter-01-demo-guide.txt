@@ -1,0 +1,154 @@
+CHAPTER 1 DEMO GUIDE: CREDENTIAL ACCESS VIA SSH BRUTE FORCE
+Recording run sheet. RUN = type it, SAY = talking points (your own words).
+=========================================================================
+
+BEFORE YOU HIT RECORD
+---------------------
+[ ] Start the CML VM and the Splunk VM in virt-manager.
+[ ] Log into CML, start core-lab, wait until every node is green.
+[ ] Log into Splunk now, so no password typing ends up on video.
+[ ] Open these windows: CML canvas, Kali console, Splunk Search.
+[ ] Note the start time: ________  (set Splunk's time picker from here)
+[ ] OBS: Window Capture sources only, notes window kept out of shot.
+[ ] Quick 10-second test recording to check mic levels.
+
+
+STEP 1: INTRO  (screen: CML canvas)
+-----------------------------------
+SAY:
+ - This is a small company network I built in Cisco Modeling Labs.
+ - Two VLANs: Users (10.10.10.0/24) and Servers (10.10.20.0/24).
+ - R1 is the edge router: NAT, DHCP, routing between the VLANs.
+ - Splunk collects R1's syslog and srv-web01's logs via a forwarder.
+ - Scenario: an attacker already owns a user workstation (Kali)
+   and knows nothing else about the network.
+ - Plan: attack, detect it in Splunk, then fix it (next video).
+
+
+STEP 2: ORIENT  (screen: Kali)
+------------------------------
+RUN:
+  ip a
+  ip route
+SAY:
+ - I'm 10.10.10.10 on a /24, address from DHCP.
+ - Default gateway is 10.10.10.1, my way out to other networks.
+
+
+STEP 3: DISCOVER  (screen: Kali)
+--------------------------------
+RUN:
+  sudo nmap -sn 10.10.10.0/24
+SAY:
+ - Ping sweep of my own subnet. Only me and the gateway. Users'
+   network, so the valuable stuff must be somewhere else.
+
+RUN:
+  sudo nmap -sn 10.10.0-255.1
+SAY:
+ - Gateways usually sit on .1, so I knock on the .1 of every
+   10.10.x network: 256 pings instead of 65,536. Quick and quiet.
+ - 10.10.20.1 answers, so there's a second network behind R1.
+
+RUN:
+  sudo nmap -sn 10.10.20.0/24
+SAY:
+ - Sweep the new network: one host, 10.10.20.10.
+
+
+STEP 4: ENUMERATE  (screen: Kali)
+---------------------------------
+RUN:
+  sudo nmap -sV 10.10.20.10
+SAY:
+ - Service scan: port 22 open, OpenSSH on Ubuntu.
+ - Nothing on R1 stopped a user machine reaching the servers.
+   No ACL between the VLANs. That's the weakness.
+
+
+STEP 5: DID SPLUNK SEE THE RECON?  (screen: Splunk, last 5-10 min)
+-----------------------------------------------------------------
+RUN:
+  index=main host=srv-web01 source="/var/log/auth.log" "10.10.10.10"
+SAY:
+ - The ping sweeps left no trace at all. Nothing logs that traffic.
+ - The -sV scan did leave faint traces: SSH connections from
+   10.10.10.10 that closed before login (preauth).
+ - Detection gap: a network IDS like Snort would catch the sweeps.
+
+
+STEP 6: BRUTE FORCE  (screen: Kali)
+-----------------------------------
+RUN:
+  printf "root\nadmin\nubuntu\ncisco\n" > usernames.txt
+  printf "123456\npassword\nadmin\nletmein\ncisco\n" > passwords.txt
+  hydra -L usernames.txt -P passwords.txt ssh://10.10.20.10 -t 4 -V
+SAY:
+ - Two small wordlists. Real attackers add vendor defaults when
+   they spot Cisco gear, and this server uses the image default.
+ - -L list of usernames, -P list of passwords, -t 4 parallel
+   connections, -V shows every attempt.
+ - Hydra finds cisco / cisco.
+
+OPTIONAL, prove the access:
+RUN:
+  ssh cisco@10.10.20.10
+  whoami; hostname
+  exit
+SAY:
+ - I'm on the server as cisco. From a user laptop to a server.
+
+
+STEP 7: DETECT IN SPLUNK  (screen: Splunk)
+------------------------------------------
+Failed logins per attacker:
+RUN:
+  index=main host=srv-web01 "Failed password" | rex "from (?<src_ip>\S+) port" | stats count by src_ip
+SAY:
+ - Search the main index for srv-web01's failed SSH logins.
+ - rex pulls the attacker's IP from each line: \S+ grabs the
+   text between "from" and "port".
+ - stats counts failures per IP. One row: 10.10.10.10.
+
+Did they get in?
+RUN:
+  index=main host=srv-web01 "Accepted password" | rex "for (?<user>\S+) from (?<src_ip>\S+)" | table _time user src_ip
+SAY:
+ - Same IP, successful login as cisco.
+ - Failures then a success from one IP = confirmed compromise.
+   That's a high-priority escalation in a SOC.
+
+Dashboard:
+DO: open the SOC Overview - Core Lab dashboard (last 15 min).
+SAY:
+ - Both searches saved as panels, so the attack is visible at a glance.
+
+Alert:
+DO: Activity > Triggered Alerts > SSH Brute Force Detected
+    (it runs every minute, so give it a minute after Hydra).
+SAY:
+ - The alert search: failed passwords on srv-web01, pull the
+   source IP, count per IP, flag any IP with more than 10.
+   More than 10 a minute is faster than a person types, which
+   points to an automated brute-force tool.
+ - Scheduled with cron * * * * * (every minute). It fires when the
+   search returns at least one result.
+ - It named 10.10.10.10 without me searching for it.
+
+
+STEP 8: WRAP-UP  (screen: CML canvas or dashboard)
+--------------------------------------------------
+SAY:
+ - ATT&CK: Discovery (T1018, T1046), Credential Access (T1110.001),
+   default credentials (T1078.001), SSH access (T1021.004).
+ - Gaps: ping sweeps invisible, the alert misses slow attacks,
+   and the successful login needs its own alert.
+ - Root causes: no ACL between VLANs, password SSH, default creds.
+ - Next video: ACL on R1 + SSH keys, rerun the attack, show it fail.
+
+
+AFTER RECORDING
+---------------
+[ ] Stop the OBS recording. File > Remux Recordings to get an MP4.
+[ ] Watch it back once: audio clear, terminal text readable?
+[ ] Stop the lab (don't wipe), shut down the VMs cleanly.
