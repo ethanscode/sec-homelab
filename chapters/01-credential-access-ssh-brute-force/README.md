@@ -28,7 +28,7 @@ ip route
 
 First I checked where I'd landed. DHCP gave me 10.10.10.10/24, and my default gateway is 10.10.10.1.
 
-<img src="screenshots/02-kali-ip-a-route.png" alt="ip a and ip route on Kali" width="59%">
+<img src="screenshots/02-kali-ip-a-route.png" alt="ip a and ip route on Kali" width="65%">
 
 ### Step 3: Sweep my own subnet
 
@@ -86,7 +86,7 @@ hydra -L usernames.txt -P passwords.txt ssh://10.10.20.10 -t 4 -V
 
 I ran Hydra with short lists of common usernames and passwords. It found `cisco:cisco`, the default for this server image. A real attacker who spotted Cisco gear would add vendor defaults to their lists, and SecLists has lists for exactly that.
 
-![Hydra brute force finds cisco:cisco](screenshots/08-hydra-brute-force.png)
+<img src="screenshots/08-hydra-brute-force.png" alt="Hydra brute force finds cisco:cisco" width="57%">
 
 ### ATT&CK mapping
 
