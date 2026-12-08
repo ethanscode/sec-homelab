@@ -1,5 +1,7 @@
 # Edge store-and-forward collector
 
+[← Hybrid Cloud](../) | [DIL outage test](../random/dil-outage-test/)
+
 A small app for the Hybrid Cloud track. It runs on K3s at the edge site (edge-k3s01, 10.30.10.10) and plays a field system that has to keep working when the DIL link to HQ drops.
 
 - **Collects** a simulated temperature reading every 5 seconds into a SQLite queue on the node's own disk.
