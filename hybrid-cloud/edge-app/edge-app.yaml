@@ -1,0 +1,143 @@
+# Edge store-and-forward collector on K3s.
+# The app code comes from the edge-app-code ConfigMap (created from app.py),
+# so the stock python image works with no custom build.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: edge-app
+---
+# Where queued readings live. local-path keeps them on the node's own disk,
+# so they survive pod restarts and outages.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: edge-queue
+  namespace: edge-app
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-collector
+  namespace: edge-app
+  labels:
+    app: edge-collector
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # one writer on the SQLite queue at a time
+  selector:
+    matchLabels:
+      app: edge-collector
+  template:
+    metadata:
+      labels:
+        app: edge-collector
+    spec:
+      automountServiceAccountToken: false   # the app never talks to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: python:3.12-alpine
+          imagePullPolicy: IfNotPresent     # pulled once, then works with the link down
+          command: ["python", "/app/app.py"]
+          env:
+            - name: SITE_ID
+              value: "edge-01"
+            - name: SYNC_MODE
+              value: "http"
+            - name: SYNC_URL
+              value: "http://10.10.20.10:8000/ingest"   # HQ receiver on srv-web01 until Azure exists
+            - name: COLLECT_INTERVAL
+              value: "5"
+            - name: SYNC_INTERVAL
+              value: "5"
+            - name: MAX_BACKOFF
+              value: "30"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: code
+              mountPath: /app
+              readOnly: true
+            - name: queue
+              mountPath: /data
+      volumes:
+        - name: code
+          configMap:
+            name: edge-app-code
+        - name: queue
+          persistentVolumeClaim:
+            claimName: edge-queue
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-collector
+  namespace: edge-app
+spec:
+  selector:
+    app: edge-collector
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Publishes the dashboard on port 80 of the node's own IP (10.30.10.10)
+# through K3s's built-in Traefik.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: edge-collector
+  namespace: edge-app
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: edge-collector
+                port:
+                  name: http
